@@ -2,6 +2,8 @@
 * TODO
 * - clean this up somehow (have a main loop function to make it emscripten-proof)
 * - find out how to deduplicate the bullet things (I think I'm just gonna remove rect bullets and focus on circular ones as they are centered by default and just nicer to work with
+* - prerender the bullets to a texture
+* - trail
 */
 
 #include "raylib.h"
@@ -27,11 +29,16 @@ int worldHeight = 2160;
 
 struct Player {
 	Vector2 pos = { 0, 0 };
-	Vector2 size = { 60, 60 };
+	Vector2 posOld = { 0, 0 }; // used for trail
+	Vector2 size = { 160, 160 };
 	Vector2 vel = { 0, 0 };
-	float speed = 20.0;
+	float speed = 10.0;
 
-	Rectangle to_rect() { return { pos.x, pos.y, size.x, size.y }; }
+	int64_t parryStart = 0;
+	int parryCooldown = 60;
+
+	Rectangle to_rect() { return { pos.x - size.x / 2, pos.y - size.y / 2, size.x, size.y }; }
+	void restoreParry() { parryStart = 0; }
 };
 Player p;
 void TickPlayer();
@@ -40,16 +47,22 @@ void TickPlayer();
 struct CBullet {
 	Vector2 pos;
 	float radius;
+	float drawRadius;
 	Vector2 vel = { 0, 0 };
 };
 std::vector<CBullet> cBullets;
+void DrawBullet(const CBullet &b);
 void TickBullets();
 void DrawBullets();
 
-void SpawnRBullet(Vector2 pos, Vector2 vel); // TODO: add multiple bullet types? spawn with angle?
-void SpawnCBullet(Vector2 pos, Vector2 vel);
+void SpawnCBullet(Vector2 pos, Vector2 vel); //TODO: make this more general? May be needed for other bullet types, and I don't want to go through the setup for every bullet type. I think they'll all be circles, though.
 
 void PlayerBulletCollision();
+
+RenderTexture2D trailTex;
+float trailThickness = 16;
+float trailFade = 0.01;
+void DrawTrail();
 
 void Init();
 void Tick();
@@ -113,14 +126,21 @@ int main() {
 
 void Init() {
 	cBullets.reserve(128);
-	for (int a = 0; a < 360; a += 12) {
-		SpawnCBullet({ (float)worldWidth / 2, (float)worldHeight / 2 }, Vector2Scale(atov2(a), 10));
-	}
+	trailTex = LoadRenderTexture(worldWidth, worldHeight);
+	SetTextureFilter(trailTex.texture, TEXTURE_FILTER_POINT);
 }
 
 void Tick() {
 	if (IsKeyPressed(KEY_F11)) {
 		ToggleBorderlessWindowed();
+	}
+	if (tickCount % 60 == 0) {
+		for (int a = 0; a < 360; a += 36) {
+			SpawnCBullet({ (float)worldWidth / 2, (float)worldHeight / 2 }, Vector2Scale(atov2(a), 10));
+		}
+	}
+	if (tickCount % 30 == 0) {
+		SpawnCBullet({ (float)worldWidth / 2, (float)worldHeight / 2 }, atov2(0));
 	}
 	TickPlayer();
 	TickBullets();
@@ -141,9 +161,17 @@ void TickPlayer() {
 		p.vel.y -= p.speed;
 	}
 	
+	p.posOld = p.pos;
 	p.pos = Vector2Add(p.pos, p.vel);
-	p.pos = Vector2Clamp(p.pos, Vector2Zero(), { worldWidth - p.size.x, worldHeight - p.size.y });
+	p.pos = Vector2Clamp(p.pos, Vector2Scale(p.size, 0.5), { (float)worldWidth - p.size.x * 1.5f, (float)worldHeight - p.size.y * 1.5f }); // took me embarassingly long to write this
 	p.vel = Vector2Zero();
+
+	if (IsKeyPressed(KEY_SPACE)) {
+		// TODO: Parry
+		if (tickCount - p.parryStart >= p.parryCooldown) {
+			p.parryStart = tickCount;
+		}
+	}
 }
 
 void TickBullets() {
@@ -157,11 +185,15 @@ void TickBullets() {
 
 void DrawBackground() {
 	ClearBackground(BLACK); // TODO: Draw a prettier background for when the aspect ratio doesn't match
+	DrawTrail();
 }
 
 // Draw the world (Bounds: 3840 * 2160)
 void DrawWorld() {
 	ClearBackground(DARKPURPLE);
+	BeginBlendMode(BLEND_ADDITIVE);
+	DrawTexture(trailTex.texture, 0, 0, WHITE);
+	EndBlendMode();
 	DrawRectangle(0, 0, 100, 100, YELLOW);
 	DrawRectangle(worldWidth - 100, worldHeight - 100, 100, 100, YELLOW);
 	Color c = ColorFromHSV(fmodf((float)tickCount, 360.0f), 0.8f, 0.9f); // Rainbow oscillator thing
@@ -176,14 +208,26 @@ void DrawWorld() {
 	DrawBullets();
 }
 
+void DrawTrail() {
+	BeginTextureMode(trailTex);
+	DrawRectangle(0, 0, worldWidth, worldHeight, Fade(BLACK, trailFade));
+	DrawLineEx({ p.posOld.x, worldHeight - p.posOld.y }, { p.pos.x, worldHeight - p.pos.y }, trailThickness, WHITE);
+	EndTextureMode();
+}
+
+void DrawBullet(const CBullet &b) {
+	DrawCircleV(b.pos, b.drawRadius, GREEN);
+	DrawCircleLinesV(b.pos, b.drawRadius, BLACK);
+}
+
 void DrawBullets() {
 	for (CBullet& b : cBullets) {
-		DrawCircle(b.pos.x, b.pos.y, b.radius, GREEN);
+		DrawBullet(b);
 	}
 }
 
 void SpawnCBullet(Vector2 pos, Vector2 vel) {
-	cBullets.push_back({ pos, 30, vel });
+	cBullets.push_back({ pos, 60, 80, vel });
 }
 
 void PlayerBulletCollision() {
