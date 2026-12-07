@@ -1,9 +1,7 @@
 /*
 * TODO
 * - clean this up somehow (have a main loop function to make it emscripten-proof)
-* - player movement
-* - player collision
-* - player limited to level bounds
+* - find out how to deduplicate the bullet things (I think I'm just gonna remove rect bullets and focus on circular ones as they are centered by default and just nicer to work with
 */
 
 #include "raylib.h"
@@ -38,15 +36,18 @@ struct Player {
 Player p;
 void TickPlayer();
 
-struct Bullet {
-	Rectangle rect;
+// Circle bullet
+struct CBullet {
+	Vector2 pos;
+	float radius;
 	Vector2 vel = { 0, 0 };
 };
-std::vector<Bullet> simpleBullets;
+std::vector<CBullet> cBullets;
 void TickBullets();
 void DrawBullets();
 
-void SpawnBullet(Vector2 pos, Vector2 vel); // TODO: add multiple bullet types? spawn with angle?
+void SpawnRBullet(Vector2 pos, Vector2 vel); // TODO: add multiple bullet types? spawn with angle?
+void SpawnCBullet(Vector2 pos, Vector2 vel);
 
 void PlayerBulletCollision();
 
@@ -111,10 +112,9 @@ int main() {
 }
 
 void Init() {
-	simpleBullets.reserve(128);
-	SpawnBullet({ 67, 67 }, { 0, 67 });
-	for (int a = 0; a < 360; a += 10) {
-		SpawnBullet({ (float)worldWidth / 2, (float)worldHeight / 2 }, Vector2Scale(atov2(a), 10));
+	cBullets.reserve(128);
+	for (int a = 0; a < 360; a += 12) {
+		SpawnCBullet({ (float)worldWidth / 2, (float)worldHeight / 2 }, Vector2Scale(atov2(a), 10));
 	}
 }
 
@@ -147,11 +147,10 @@ void TickPlayer() {
 }
 
 void TickBullets() {
-	for (int i = 0; i < simpleBullets.size(); i++) {
-		simpleBullets[i].rect.x += simpleBullets[i].vel.x;
-		simpleBullets[i].rect.y += simpleBullets[i].vel.y;
-		if (!CheckCollisionRecs({ 0, 0, (float)worldWidth, (float)worldHeight }, simpleBullets[i].rect)) {
-			simpleBullets.erase(simpleBullets.begin() + i);
+	for (int i = 0; i < cBullets.size(); i++) {
+		cBullets[i].pos = Vector2Add(cBullets[i].pos, cBullets[i].vel);
+		if (!CheckCollisionCircleRec(cBullets[i].pos, cBullets[i].radius, { 0, 0, (float)worldWidth, (float)worldHeight })) {
+			cBullets.erase(cBullets.begin() + i);
 		}
 	}
 }
@@ -165,11 +164,12 @@ void DrawWorld() {
 	ClearBackground(DARKPURPLE);
 	DrawRectangle(0, 0, 100, 100, YELLOW);
 	DrawRectangle(worldWidth - 100, worldHeight - 100, 100, 100, YELLOW);
+	Color c = ColorFromHSV(fmodf((float)tickCount, 360.0f), 0.8f, 0.9f); // Rainbow oscillator thing
 	for (int x = 0; x < worldWidth; x += 80) {
-		DrawLine((float)x, 0, (float)x, (float)worldHeight, RAYWHITE);
+		DrawLine((float)x, 0, (float)x, (float)worldHeight, c);
 	}
 	for (int y = 0; y < worldHeight; y += 80) {
-		DrawLine(0, (float)y, (float)worldWidth, (float)y, RAYWHITE);
+		DrawLine(0, (float)y, (float)worldWidth, (float)y, c);
 	}
 
 	DrawRectanglePro(p.to_rect(), Vector2Zero(), 0,	MAGENTA);
@@ -177,20 +177,20 @@ void DrawWorld() {
 }
 
 void DrawBullets() {
-	for (Bullet& b : simpleBullets) {
-		DrawRectanglePro(b.rect, Vector2Zero(), 0, RED);
+	for (CBullet& b : cBullets) {
+		DrawCircle(b.pos.x, b.pos.y, b.radius, GREEN);
 	}
 }
 
-void SpawnBullet(Vector2 pos, Vector2 vel) {
-	simpleBullets.push_back({ {pos.x, pos.y, 60, 60}, vel });
+void SpawnCBullet(Vector2 pos, Vector2 vel) {
+	cBullets.push_back({ pos, 30, vel });
 }
 
 void PlayerBulletCollision() {
-	for (Bullet b : simpleBullets) {
-		if (CheckCollisionRecs(p.to_rect(), b.rect)) {
+	for (CBullet& b : cBullets) {
+		if (CheckCollisionCircleRec(b.pos, b.radius, p.to_rect())) {
 			//TODO: damage player
-			printf("DAMAGED PLAYER\n");
+			printf("DAMAGED PLAYER BUT CIRCULAR\n");
 		}
 	}
 }
