@@ -36,12 +36,15 @@ struct Player {
 
 	int64_t parryStart = 0;
 	int parryCooldown = 60;
+	int parryDrawLength = 16;
+	float parryRadius = 240;
 
 	Rectangle to_rect() { return { pos.x - size.x / 2, pos.y - size.y / 2, size.x, size.y }; }
 	void restoreParry() { parryStart = 0; }
 };
 Player p;
 void TickPlayer();
+void DrawPlayer();
 
 // Circle bullet
 struct CBullet {
@@ -203,8 +206,7 @@ void DrawWorld() {
 	for (int y = 0; y < worldHeight; y += 80) {
 		DrawLine(0, (float)y, (float)worldWidth, (float)y, c);
 	}
-
-	DrawRectanglePro(p.to_rect(), Vector2Zero(), 0,	MAGENTA);
+	DrawPlayer();
 	DrawBullets();
 }
 
@@ -213,6 +215,13 @@ void DrawTrail() {
 	DrawRectangle(0, 0, worldWidth, worldHeight, Fade(BLACK, trailFade));
 	DrawLineEx({ p.posOld.x, worldHeight - p.posOld.y }, { p.pos.x, worldHeight - p.pos.y }, trailThickness, WHITE);
 	EndTextureMode();
+}
+
+void DrawPlayer() {
+	DrawRectanglePro(p.to_rect(), Vector2Zero(), 0,	MAGENTA);
+	if (p.parryStart + p.parryDrawLength >= tickCount) {
+		DrawCircleGradient(p.pos, (1 - (float)(tickCount - p.parryStart) / p.parryDrawLength) * p.parryRadius, ColorAlpha(WHITE, 0.0), WHITE);
+	}
 }
 
 void DrawBullet(const CBullet &b) {
@@ -232,7 +241,12 @@ void SpawnCBullet(Vector2 pos, Vector2 vel) {
 
 void PlayerBulletCollision() {
 	for (CBullet& b : cBullets) {
-		if (CheckCollisionCircleRec(b.pos, b.radius, p.to_rect())) {
+		if (p.parryStart == tickCount) {
+			if (CheckCollisionCircles(b.pos, b.radius, p.pos, p.parryRadius)) {
+				b.vel = Vector2Scale(b.vel, -1);
+			}
+		}
+		else if (CheckCollisionCircleRec(b.pos, b.radius, p.to_rect())) {
 			//TODO: damage player
 			printf("DAMAGED PLAYER BUT CIRCULAR\n");
 		}
