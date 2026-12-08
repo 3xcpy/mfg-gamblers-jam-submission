@@ -4,6 +4,12 @@
 * - find out how to deduplicate the bullet things (I think I'm just gonna remove rect bullets and focus on circular ones as they are centered by default and just nicer to work with
 * - prerender the bullets to a texture
 * - trail
+* - sounds
+*	- parry
+*	- damage
+*	- parry recharge
+*	- shooting sound (some kinda whoosh)
+* - music
 */
 
 #include "raylib.h"
@@ -24,8 +30,15 @@ int screenWidth = 1280;
 int screenHeight = 720;
 
 // 4k resolution world (common divisors: 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 16, 20, 24, 30, 40, 48, 60, 80, 120, and 240)
-int worldWidth = 3840;
-int worldHeight = 2160;
+const int worldWidth = 3840;
+const int worldHeight = 2160;
+
+int upKey = KEY_UP;
+int downKey = KEY_DOWN;
+int leftKey = KEY_LEFT;
+int rightKey = KEY_RIGHT;
+int parryKey = KEY_C;
+int dashKey = KEY_X;
 
 struct Player {
 	Vector2 pos = { 0, 0 };
@@ -34,13 +47,18 @@ struct Player {
 	Vector2 vel = { 0, 0 };
 	float speed = 10.0;
 
-	int64_t parryStart = 0;
+	int64_t parryStart = -10000;
 	int parryCooldown = 60;
 	int parryDrawLength = 16;
 	float parryRadius = 240;
 
+	int64_t dashStart = -10000;
+	int dashCooldown = 60;
+	float dashDistance = 512;
+
 	Rectangle to_rect() { return { pos.x - size.x / 2, pos.y - size.y / 2, size.x, size.y }; }
-	void restoreParry() { parryStart = 0; }
+	void restoreParry() { parryStart = -1000; }
+	void restoreDash() { dashStart = -1000; }
 };
 Player p;
 void TickPlayer();
@@ -151,25 +169,35 @@ void Tick() {
 }
 
 void TickPlayer() {
-	if (IsKeyDown(KEY_LEFT)) {
-		p.vel.x -= p.speed;
+	Vector2 inputs = Vector2Zero();
+	if (IsKeyDown(leftKey)) {
+		inputs.x -= 1;
 	}
-	if (IsKeyDown(KEY_RIGHT)) {
-		p.vel.x += p.speed;
+	if (IsKeyDown(rightKey)) {
+		inputs.x += 1;
 	}
-	if (IsKeyDown(KEY_UP)) {
-		p.vel.y += p.speed;
+	if (IsKeyDown(upKey)) {
+		inputs.y += 1;
 	}
-	if (IsKeyDown(KEY_DOWN)) {
-		p.vel.y -= p.speed;
+	if (IsKeyDown(downKey)) {
+		inputs.y -= 1;
 	}
+	p.vel += Vector2Scale(inputs, p.speed);
 	
 	p.posOld = p.pos;
+
+	if (IsKeyPressed(dashKey)) {
+		if (tickCount - p.dashStart >= p.dashCooldown && inputs != Vector2Zero()) {
+			p.dashStart = tickCount;
+			p.pos = p.pos + Vector2Scale(Vector2Normalize(inputs), p.dashDistance);
+		}
+	}
+
 	p.pos = Vector2Add(p.pos, p.vel);
 	p.pos = Vector2Clamp(p.pos, Vector2Scale(p.size, 0.5), { (float)worldWidth - p.size.x * 1.5f, (float)worldHeight - p.size.y * 1.5f }); // took me embarassingly long to write this
 	p.vel = Vector2Zero();
 
-	if (IsKeyPressed(KEY_SPACE)) {
+	if (IsKeyPressed(parryKey)) {
 		// TODO: Parry
 		if (tickCount - p.parryStart >= p.parryCooldown) {
 			p.parryStart = tickCount;
@@ -246,7 +274,7 @@ void PlayerBulletCollision() {
 				b.vel = Vector2Scale(b.vel, -1);
 			}
 		}
-		else if (CheckCollisionCircleRec(b.pos, b.radius, p.to_rect())) {
+		else if (CheckCollisionCircleRec(b.pos, b.radius, p.to_rect()) || (tickCount == p.dashStart && CheckCollisionCircleLine(b.pos, b.radius, p.posOld, p.pos))) {
 			//TODO: damage player
 			printf("DAMAGED PLAYER BUT CIRCULAR\n");
 		}
