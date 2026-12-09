@@ -51,6 +51,7 @@ struct Player {
 	int parryCooldown = 60;
 	int parryDrawLength = 16;
 	float parryRadius = 240;
+	float parryStrength = 1;
 
 	int64_t dashStart = -10000;
 	int dashCooldown = 60;
@@ -64,19 +65,25 @@ Player p;
 void TickPlayer();
 void DrawPlayer();
 
+enum BulletType {
+	NORMAL,
+	PARRY
+};
+
 // Circle bullet
 struct CBullet {
 	Vector2 pos;
 	float radius;
 	float drawRadius;
 	Vector2 vel = { 0, 0 };
+	BulletType type;
+	bool parriable() { return type == BulletType::PARRY; }
 };
 std::vector<CBullet> cBullets;
-void DrawBullet(const CBullet &b);
 void TickBullets();
 void DrawBullets();
 
-void SpawnCBullet(Vector2 pos, Vector2 vel); //TODO: make this more general? May be needed for other bullet types, and I don't want to go through the setup for every bullet type. I think they'll all be circles, though.
+void SpawnCBullet(Vector2 pos, Vector2 vel, BulletType type); //TODO: make this more general? May be needed for other bullet types, and I don't want to go through the setup for every bullet type. I think they'll all be circles, though.
 
 void PlayerBulletCollision();
 
@@ -157,11 +164,11 @@ void Tick() {
 	}
 	if (tickCount % 60 == 0) {
 		for (int a = 0; a < 360; a += 36) {
-			SpawnCBullet({ (float)worldWidth / 2, (float)worldHeight / 2 }, Vector2Scale(atov2(a), 10));
+			SpawnCBullet({ (float)worldWidth / 2, (float)worldHeight / 2 }, Vector2Scale(atov2(a), 10), BulletType::NORMAL);
 		}
 	}
 	if (tickCount % 30 == 0) {
-		SpawnCBullet({ (float)worldWidth / 2, (float)worldHeight / 2 }, atov2(0));
+		SpawnCBullet({ (float)worldWidth / 2, (float)worldHeight / 2 }, atov2(0), BulletType::PARRY);
 	}
 	TickPlayer();
 	TickBullets();
@@ -252,8 +259,8 @@ void DrawPlayer() {
 	}
 }
 
-void DrawBullet(const CBullet &b) {
-	DrawCircleV(b.pos, b.drawRadius, GREEN);
+void DrawBullet(CBullet &b) {
+	DrawCircleV(b.pos, b.drawRadius, b.parriable() ? BLUE : GREEN);
 	DrawCircleLinesV(b.pos, b.drawRadius, BLACK);
 }
 
@@ -263,15 +270,16 @@ void DrawBullets() {
 	}
 }
 
-void SpawnCBullet(Vector2 pos, Vector2 vel) {
-	cBullets.push_back({ pos, 60, 80, vel });
+void SpawnCBullet(Vector2 pos, Vector2 vel, BulletType type) {
+	cBullets.push_back({ pos, 60, 80, vel, type });
 }
 
 void PlayerBulletCollision() {
 	for (CBullet& b : cBullets) {
-		if (p.parryStart == tickCount) {
+		if (p.parryStart == tickCount && b.parriable()) {
 			if (CheckCollisionCircles(b.pos, b.radius, p.pos, p.parryRadius)) {
 				b.vel = Vector2Scale(b.vel, -1);
+				b.vel = Vector2Scale(Vector2Normalize(Vector2Subtract(p.pos, b.pos)), -(Vector2Length(b.vel) + p.parryStrength));
 			}
 		}
 		else if (CheckCollisionCircleRec(b.pos, b.radius, p.to_rect()) || (tickCount == p.dashStart && CheckCollisionCircleLine(b.pos, b.radius, p.posOld, p.pos))) {
