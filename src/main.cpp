@@ -23,7 +23,7 @@
 #define MIN(a, b) ((a)<(b)? (a) : (b))
 #define MAX(a, b) ((a)>(b)? (a) : (b))
 
-int tickCount = 0;
+int64_t tickCount = 0;
 
 // initial screen size
 int screenWidth = 1280;
@@ -48,22 +48,27 @@ struct Player {
 	float speed = 10.0;
 
 	int64_t parryStart = -10000;
+	int64_t parryDrawStart = -1000;
 	int parryCooldown = 60;
 	int parryDrawLength = 16;
 	float parryRadius = 240;
-	float parryStrength = 1;
+	float parryStrength = 10;
 
 	int64_t dashStart = -10000;
 	int dashCooldown = 60;
 	float dashDistance = 512;
 
+	int64_t hurtStart = -10000;
+	int hurtLength = 60;
+	bool hurtVisible = false;
+
 	Rectangle to_rect() { return { pos.x - size.x / 2, pos.y - size.y / 2, size.x, size.y }; }
 	void restoreParry() { parryStart = -1000; }
 	void restoreDash() { dashStart = -1000; }
+	bool damageable() { return tickCount > hurtStart + hurtLength; }
 };
 Player p;
 void TickPlayer();
-void DrawPlayer();
 
 enum BulletType {
 	NORMAL,
@@ -208,6 +213,7 @@ void TickPlayer() {
 		// TODO: Parry
 		if (tickCount - p.parryStart >= p.parryCooldown) {
 			p.parryStart = tickCount;
+			p.parryDrawStart = tickCount;
 		}
 	}
 }
@@ -224,6 +230,17 @@ void TickBullets() {
 void DrawBackground() {
 	ClearBackground(BLACK); // TODO: Draw a prettier background for when the aspect ratio doesn't match
 	DrawTrail();
+}
+
+void DrawPlayer() {
+	if (p.hurtStart + p.hurtLength <= tickCount or p.hurtVisible) {
+		DrawRectanglePro(p.to_rect(), Vector2Zero(), 0, MAGENTA);
+	}
+	if ((tickCount - p.hurtStart) % 10 == 0) { p.hurtVisible = !p.hurtVisible; }
+	if (tickCount == p.hurtStart) { p.hurtVisible = false; }
+	if (p.parryDrawStart + p.parryDrawLength >= tickCount) {
+		DrawCircleGradient(p.pos, (1 - (float)(tickCount - p.parryDrawStart) / p.parryDrawLength) * p.parryRadius, ColorAlpha(WHITE, 0.0), WHITE);
+	}
 }
 
 // Draw the world (Bounds: 3840 * 2160)
@@ -252,16 +269,9 @@ void DrawTrail() {
 	EndTextureMode();
 }
 
-void DrawPlayer() {
-	DrawRectanglePro(p.to_rect(), Vector2Zero(), 0,	MAGENTA);
-	if (p.parryStart + p.parryDrawLength >= tickCount) {
-		DrawCircleGradient(p.pos, (1 - (float)(tickCount - p.parryStart) / p.parryDrawLength) * p.parryRadius, ColorAlpha(WHITE, 0.0), WHITE);
-	}
-}
-
 void DrawBullet(CBullet &b) {
 	DrawCircleV(b.pos, b.drawRadius, b.parriable() ? BLUE : GREEN);
-	DrawCircleLinesV(b.pos, b.drawRadius, BLACK);
+	DrawCircleLinesV(b.pos, b.radius, BLACK);
 }
 
 void DrawBullets() {
@@ -271,20 +281,26 @@ void DrawBullets() {
 }
 
 void SpawnCBullet(Vector2 pos, Vector2 vel, BulletType type) {
-	cBullets.push_back({ pos, 60, 80, vel, type });
+	cBullets.push_back({ pos, 40, 80, vel, type });
 }
 
 void PlayerBulletCollision() {
+	bool queueRestoreParry = false;
 	for (CBullet& b : cBullets) {
 		if (p.parryStart == tickCount && b.parriable()) {
 			if (CheckCollisionCircles(b.pos, b.radius, p.pos, p.parryRadius)) {
 				b.vel = Vector2Scale(b.vel, -1);
-				b.vel = Vector2Scale(Vector2Normalize(Vector2Subtract(p.pos, b.pos)), -(Vector2Length(b.vel) + p.parryStrength));
+				b.vel = Vector2Scale(Vector2Normalize(Vector2Subtract(p.pos, b.pos)), -p.parryStrength);
+				queueRestoreParry = true;
 			}
 		}
 		else if (CheckCollisionCircleRec(b.pos, b.radius, p.to_rect()) || (tickCount == p.dashStart && CheckCollisionCircleLine(b.pos, b.radius, p.posOld, p.pos))) {
-			//TODO: damage player
-			printf("DAMAGED PLAYER BUT CIRCULAR\n");
+			if (p.damageable()) {
+				//TODO: damage player
+				printf("DAMAGED PLAYER BUT CIRCULAR\n");
+				p.hurtStart = tickCount;
+			}
 		}
 	}
+	if (queueRestoreParry) { p.restoreParry(); }
 }
