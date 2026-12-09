@@ -5,7 +5,7 @@
 * - prerender the bullets to a texture
 * - trail
 * - sounds
-*	- parry
+*	- parry (I don't know if I like this one)
 *	- damage
 *	- parry recharge
 *	- shooting sound (some kinda whoosh)
@@ -104,6 +104,8 @@ void DrawWorld();
 
 Vector2 atov2(float a) { return { cosf(DEG2RAD * a), sinf(DEG2RAD * a) }; }
 
+Sound clackSound;
+
 int main() {
 	SearchAndSetResourceDir("resources");
 
@@ -112,6 +114,8 @@ int main() {
 	InitWindow(screenWidth, screenHeight, "game jam time");
 	int swOld = screenWidth;
 	int shOld = screenHeight;
+
+	InitAudioDevice();
 
 	RenderTexture2D target = LoadRenderTexture(screenWidth, screenHeight);
 	SetTextureFilter(target.texture, TEXTURE_FILTER_POINT);
@@ -153,11 +157,13 @@ int main() {
 	}
 
 	CloseWindow();
+	CloseAudioDevice();
 
 	return 0;
 }
 
 void Init() {
+	clackSound = LoadSound("clack.ogg");
 	cBullets.reserve(128);
 	trailTex = LoadRenderTexture(worldWidth, worldHeight);
 	SetTextureFilter(trailTex.texture, TEXTURE_FILTER_POINT);
@@ -214,6 +220,7 @@ void TickPlayer() {
 		if (tickCount - p.parryStart >= p.parryCooldown) {
 			p.parryStart = tickCount;
 			p.parryDrawStart = tickCount;
+			PlaySound(clackSound);
 		}
 	}
 }
