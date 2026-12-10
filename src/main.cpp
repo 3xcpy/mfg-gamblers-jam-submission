@@ -1,15 +1,19 @@
 /*
 * TODO
 * - clean this up somehow (have a main loop function to make it emscripten-proof)
-* - find out how to deduplicate the bullet things (I think I'm just gonna remove rect bullets and focus on circular ones as they are centered by default and just nicer to work with
-* - prerender the bullets to a texture
-* - trail
+* - prerender the bullets to a texture (maybe)
 * - sounds
-*	- parry (I don't know if I like this one)
+*	- parry (ok I definitely don't like this one)
 *	- damage
 *	- parry recharge
 *	- shooting sound (some kinda whoosh)
+*	- I think I want to go for a very melodic style, with clings and clangs and stuff
 * - music
+* - art
+*	- pretty background
+*	- pretty background for when aspect ratio doesn't match
+*	- bullets (?)
+*	- bloom (?)
 */
 
 #include "raylib.h"
@@ -220,7 +224,6 @@ void TickPlayer() {
 		if (tickCount - p.parryStart >= p.parryCooldown) {
 			p.parryStart = tickCount;
 			p.parryDrawStart = tickCount;
-			PlaySound(clackSound);
 		}
 	}
 }
@@ -293,12 +296,13 @@ void SpawnCBullet(Vector2 pos, Vector2 vel, BulletType type) {
 
 void PlayerBulletCollision() {
 	bool queueRestoreParry = false;
+	bool playParrySound = false;
 	for (CBullet& b : cBullets) {
 		if (p.parryStart == tickCount && b.parriable()) {
 			if (CheckCollisionCircles(b.pos, b.radius, p.pos, p.parryRadius)) {
-				b.vel = Vector2Scale(b.vel, -1);
 				b.vel = Vector2Scale(Vector2Normalize(Vector2Subtract(p.pos, b.pos)), -p.parryStrength);
 				queueRestoreParry = true;
+				playParrySound = true;
 			}
 		}
 		else if (CheckCollisionCircleRec(b.pos, b.radius, p.to_rect()) || (tickCount == p.dashStart && CheckCollisionCircleLine(b.pos, b.radius, p.posOld, p.pos))) {
@@ -310,4 +314,5 @@ void PlayerBulletCollision() {
 		}
 	}
 	if (queueRestoreParry) { p.restoreParry(); }
+	if (playParrySound) { PlaySound(clackSound); }
 }
