@@ -3,10 +3,11 @@
 * - clean this up somehow (have a main loop function to make it emscripten-proof)
 * - prerender the bullets to a texture (maybe)
 * - sounds
-*	- parry (ok I definitely don't like this one)
+*	- parry (give it a bit more oomph)
 *	- damage
 *	- parry recharge
 *	- shooting sound (some kinda whoosh)
+*	- dash (make this one more meaty)
 *	- I think I want to go for a very melodic style, with clings and clangs and stuff
 * - music
 * - art
@@ -109,6 +110,8 @@ void DrawWorld();
 Vector2 atov2(float a) { return { cosf(DEG2RAD * a), sinf(DEG2RAD * a) }; }
 
 Sound clackSound;
+Sound plingSound;
+Sound glorkSound;
 
 int main() {
 	SearchAndSetResourceDir("resources");
@@ -168,6 +171,8 @@ int main() {
 
 void Init() {
 	clackSound = LoadSound("clack.ogg");
+	plingSound = LoadSound("pling.ogg");
+	glorkSound = LoadSound("glork.ogg");
 	cBullets.reserve(128);
 	trailTex = LoadRenderTexture(worldWidth, worldHeight);
 	SetTextureFilter(trailTex.texture, TEXTURE_FILTER_POINT);
@@ -212,6 +217,7 @@ void TickPlayer() {
 		if (tickCount - p.dashStart >= p.dashCooldown && inputs != Vector2Zero()) {
 			p.dashStart = tickCount;
 			p.pos = p.pos + Vector2Scale(Vector2Normalize(inputs), p.dashDistance);
+			PlaySound(glorkSound);
 		}
 	}
 
@@ -314,5 +320,5 @@ void PlayerBulletCollision() {
 		}
 	}
 	if (queueRestoreParry) { p.restoreParry(); }
-	if (playParrySound) { PlaySound(clackSound); }
+	if (playParrySound) { PlaySound(plingSound); }
 }
