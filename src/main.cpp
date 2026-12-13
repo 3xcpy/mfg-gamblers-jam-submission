@@ -109,6 +109,13 @@ void DrawWorld();
 
 Vector2 atov2(float a) { return { cosf(DEG2RAD * a), sinf(DEG2RAD * a) }; }
 
+int as1 = -90;
+int as2 = 20;
+int as3 = 12;
+Vector2 ap1 = { 80, 80 };
+int as4 = 17;
+Vector2 ap2 = { worldWidth - 80, 80 };
+
 Sound clackSound;
 Sound plingSound;
 Sound glorkSound;
@@ -182,13 +189,23 @@ void Tick() {
 	if (IsKeyPressed(KEY_F11)) {
 		ToggleBorderlessWindowed();
 	}
-	if (tickCount % 60 == 0) {
-		for (int a = 0; a < 360; a += 36) {
-			SpawnCBullet({ (float)worldWidth / 2, (float)worldHeight / 2 }, Vector2Scale(atov2(a), 10), BulletType::NORMAL);
+	if (tickCount % 10 == 0) {
+		SpawnCBullet(ap1, Vector2Scale(atov2(as1), 10), BulletType::NORMAL);
+		SpawnCBullet(ap2, Vector2Scale(atov2(as1 - 180), 10), BulletType::NORMAL);
+		as1 += as2;
+		if (as1 >= 90 or as1 <= -90) {
+			as2 = -as2;
 		}
-	}
-	if (tickCount % 30 == 0) {
-		SpawnCBullet({ (float)worldWidth / 2, (float)worldHeight / 2 }, atov2(0), BulletType::PARRY);
+		ap1.y += as3;
+		if (ap1.y <= 80 or ap1.y >= worldHeight - 80) {
+			as3 = -as3;
+		}
+		ap1.y = Clamp(ap1.y, 80, worldHeight - 80);
+		ap2.y += as4;
+		if (ap2.y <= 80 or ap2.y >= worldHeight - 80) {
+			as4 = -as4;
+		}
+		ap2.y = Clamp(ap2.y, 80, worldHeight - 80);
 	}
 	TickPlayer();
 	TickBullets();
@@ -222,7 +239,7 @@ void TickPlayer() {
 	}
 
 	p.pos = Vector2Add(p.pos, p.vel);
-	p.pos = Vector2Clamp(p.pos, Vector2Scale(p.size, 0.5), { (float)worldWidth - p.size.x * 1.5f, (float)worldHeight - p.size.y * 1.5f }); // took me embarassingly long to write this
+	p.pos = Vector2Clamp(p.pos, Vector2Scale(p.size, 0.5), { (float)worldWidth - p.size.x * 0.5f, (float)worldHeight - p.size.y * 0.5f }); // took me embarassingly long to write this
 	p.vel = Vector2Zero();
 
 	if (IsKeyPressed(parryKey)) {
@@ -237,6 +254,14 @@ void TickPlayer() {
 void TickBullets() {
 	for (int i = 0; i < cBullets.size(); i++) {
 		cBullets[i].pos = Vector2Add(cBullets[i].pos, cBullets[i].vel);
+		if (cBullets[i].type == BulletType::PARRY) {
+			if (cBullets[i].pos.x < 0 or cBullets[i].pos.x > worldWidth - cBullets[i].radius) {
+				cBullets[i].vel.x *= -1;
+			}
+			if (cBullets[i].pos.y < 0 or cBullets[i].pos.y > worldHeight - cBullets[i].radius) {
+				cBullets[i].vel.y *= -1;
+			}
+		}
 		if (!CheckCollisionCircleRec(cBullets[i].pos, cBullets[i].radius, { 0, 0, (float)worldWidth, (float)worldHeight })) {
 			cBullets.erase(cBullets.begin() + i);
 		}
