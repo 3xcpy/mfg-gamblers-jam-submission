@@ -28,7 +28,9 @@
 #define MIN(a, b) ((a)<(b)? (a) : (b))
 #define MAX(a, b) ((a)>(b)? (a) : (b))
 
+bool running = true;
 int64_t tickCount = 0;
+int score = 0;
 
 // initial screen size
 int screenWidth = 1280;
@@ -46,7 +48,7 @@ int parryKey = KEY_C;
 int dashKey = KEY_X;
 
 struct Player {
-	Vector2 pos = { 0, 0 };
+	Vector2 pos = { worldWidth/2, worldHeight/2 };
 	Vector2 posOld = { 0, 0 }; // used for trail
 	Vector2 size = { 160, 160 };
 	Vector2 vel = { 0, 0 };
@@ -66,6 +68,8 @@ struct Player {
 	int64_t hurtStart = -10000;
 	int hurtLength = 60;
 	bool hurtVisible = false;
+
+	int hp = 5;
 
 	Rectangle to_rect() { return { pos.x - size.x / 2, pos.y - size.y / 2, size.x, size.y }; }
 	void restoreParry() { parryStart = -1000; }
@@ -106,6 +110,7 @@ void Init();
 void Tick();
 void DrawBackground();
 void DrawWorld();
+void DrawHUD();
 
 Vector2 atov2(float a) { return { cosf(DEG2RAD * a), sinf(DEG2RAD * a) }; }
 
@@ -115,10 +120,14 @@ int as3 = 12;
 Vector2 ap1 = { 80, 80 };
 int as4 = 17;
 Vector2 ap2 = { worldWidth - 80, 80 };
+int as5 = 0;
 
 Sound clackSound;
 Sound plingSound;
 Sound glorkSound;
+Sound hurtSound;
+Sound clickSound;
+
 
 int main() {
 	SearchAndSetResourceDir("resources");
@@ -144,6 +153,7 @@ int main() {
 
 	Init();
 	while (!WindowShouldClose()) {
+		if (!running) { break; }
 		swOld = screenWidth;
 		shOld = screenHeight;
 		float scale = MIN((float)GetScreenWidth() / 16, (float)GetScreenHeight() / 9);
@@ -167,6 +177,7 @@ int main() {
 					EndMode2D();
 				EndTextureMode();
 			DrawTexture(target.texture, (GetScreenWidth() - screenWidth)/2, (GetScreenHeight() - screenHeight)/2, WHITE);
+			DrawHUD();
 		EndDrawing();
 	}
 
@@ -180,6 +191,8 @@ void Init() {
 	clackSound = LoadSound("clack.ogg");
 	plingSound = LoadSound("pling.ogg");
 	glorkSound = LoadSound("glork.ogg");
+	hurtSound = LoadSound("hitHurt.wav");
+	clickSound = LoadSound("click(1).wav");
 	cBullets.reserve(128);
 	trailTex = LoadRenderTexture(worldWidth, worldHeight);
 	SetTextureFilter(trailTex.texture, TEXTURE_FILTER_POINT);
@@ -206,6 +219,13 @@ void Tick() {
 			as4 = -as4;
 		}
 		ap2.y = Clamp(ap2.y, 80, worldHeight - 80);
+	}
+	if (tickCount % 300 == 0) {
+		SpawnCBullet({ 80, 80 }, Vector2Scale(atov2(45 + as5), 10), BulletType::PARRY);
+		as5++;
+	}
+	if (tickCount % 10 == 0) {
+		score++;
 	}
 	TickPlayer();
 	TickBullets();
@@ -243,10 +263,10 @@ void TickPlayer() {
 	p.vel = Vector2Zero();
 
 	if (IsKeyPressed(parryKey)) {
-		// TODO: Parry
 		if (tickCount - p.parryStart >= p.parryCooldown) {
 			p.parryStart = tickCount;
 			p.parryDrawStart = tickCount;
+			PlaySound(clickSound);
 		}
 	}
 }
@@ -301,6 +321,12 @@ void DrawWorld() {
 	}
 	DrawPlayer();
 	DrawBullets();
+
+}
+
+void DrawHUD() {
+	float scale = 30;
+	DrawText(TextFormat("Score: %i", score), screenWidth / scale, screenWidth / scale, screenWidth / scale, RAYWHITE);
 }
 
 void DrawTrail() {
@@ -336,14 +362,18 @@ void PlayerBulletCollision() {
 				playParrySound = true;
 			}
 		}
-		else if (CheckCollisionCircleRec(b.pos, b.radius, p.to_rect()) || (tickCount == p.dashStart && CheckCollisionCircleLine(b.pos, b.radius, p.posOld, p.pos))) {
+		else if ((CheckCollisionCircleRec(b.pos, b.radius, p.to_rect()) || (tickCount == p.dashStart && CheckCollisionCircleLine(b.pos, b.radius, p.posOld, p.pos))) and tickCount > p.hurtStart + p.hurtLength) {
 			if (p.damageable()) {
-				//TODO: damage player
-				printf("DAMAGED PLAYER BUT CIRCULAR\n");
 				p.hurtStart = tickCount;
+				PlaySound(hurtSound);
+				p.hp--;
+				if (p.hp == 0) {
+					running = false;
+				}
+
 			}
 		}
 	}
 	if (queueRestoreParry) { p.restoreParry(); }
-	if (playParrySound) { PlaySound(plingSound); }
+	if (playParrySound) { PlaySound(plingSound); score += 20; }
 }
